@@ -92,6 +92,7 @@ enum class EditScope(val displayName: String, val description: String) {
 data class UserSettings(
     val userName: String = "",
     val onboardingCompleted: Boolean = false,
+    val gymPlanConfigured: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val use24HourFormat: Boolean = false,
     val dayStartMinutes: Int = 210, // 3:30 AM

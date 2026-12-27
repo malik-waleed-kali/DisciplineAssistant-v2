@@ -52,7 +52,7 @@ import com.example.ui.screens.GymScreen
 import com.example.ui.screens.HabitsScreen
 import com.example.ui.screens.habits.HabitDesignerScreen
 import com.example.ui.screens.InsightsScreen
-import com.example.ui.screens.OnboardingScreen
+import com.example.ui.screens.onboarding.OnboardingNavGraph
 import com.example.ui.screens.PlanningScreen
 import com.example.ui.screens.PrayersScreen
 import com.example.ui.screens.SettingsScreen
@@ -61,7 +61,9 @@ import com.example.ui.theme.DisciplineTheme
 import com.example.ui.viewmodel.DisciplineViewModel
 import com.example.ui.viewmodel.FitnessViewModel
 import com.example.ui.viewmodel.FocusViewModel
+import com.example.ui.viewmodel.GymOnboardingViewModel
 import com.example.ui.viewmodel.HabitDesignerViewModel
+import com.example.ui.viewmodel.OnboardingViewModel
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -77,6 +79,18 @@ class MainActivity : ComponentActivity() {
             val focusVm: FocusViewModel = viewModel(factory = FocusViewModel.factory(app.repository))
             val habitDesignerVm: HabitDesignerViewModel = viewModel(
                 factory = HabitDesignerViewModel.factory(app.habitDesignerRepository)
+            )
+            val onboardingVm: OnboardingViewModel = viewModel(
+                factory = OnboardingViewModel.factory(
+                    app.onboardingApplyRepository,
+                    app.routineGeneratorService
+                )
+            )
+            val gymOnboardingVm: GymOnboardingViewModel = viewModel(
+                factory = GymOnboardingViewModel.factory(
+                    app.gymOnboardingRepository,
+                    app.workoutPlanGeneratorService
+                )
             )
             val settings by mainVm.settings.collectAsState()
 
@@ -118,6 +132,8 @@ class MainActivity : ComponentActivity() {
                         fitnessVm = fitnessVm,
                         focusVm = focusVm,
                         habitDesignerVm = habitDesignerVm,
+                        onboardingVm = onboardingVm,
+                        gymOnboardingVm = gymOnboardingVm,
                         initialNavTarget = navTarget
                     )
                 }
@@ -132,6 +148,8 @@ private fun DisciplineAppRoot(
     fitnessVm: FitnessViewModel,
     focusVm: FocusViewModel,
     habitDesignerVm: HabitDesignerViewModel,
+    onboardingVm: OnboardingViewModel,
+    gymOnboardingVm: GymOnboardingViewModel,
     initialNavTarget: String?
 ) {
     val settings by mainVm.settings.collectAsState()
@@ -159,10 +177,9 @@ private fun DisciplineAppRoot(
     }
 
     if (!settings.onboardingCompleted) {
-        OnboardingScreen(
-            onComplete = { name, dayEnd, water, protein ->
-                mainVm.completeOnboarding(name, dayEnd, water, protein)
-            }
+        OnboardingNavGraph(
+            viewModel = onboardingVm,
+            use24Hour = settings.use24HourFormat
         )
         return
     }
@@ -259,7 +276,10 @@ private fun DisciplineAppRoot(
                 PrayersScreen(viewModel = mainVm)
             }
             composable(BottomTab.GYM.route) {
-                GymScreen(fitnessViewModel = fitnessVm)
+                GymScreen(
+                    fitnessViewModel = fitnessVm,
+                    gymOnboardingViewModel = gymOnboardingVm
+                )
             }
             composable(BottomTab.INSIGHTS.route) {
                 InsightsScreen(

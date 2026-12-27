@@ -84,19 +84,61 @@ import com.example.data.local.WorkoutDayPlanEntity
 import com.example.domain.AnalyticsEngine
 import com.example.domain.DateUtil
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.screens.gym.onboarding.GymAiIntakeScreen
+import com.example.ui.screens.gym.onboarding.GymOnboardingChoiceScreen
+import com.example.ui.screens.gym.onboarding.WorkoutPlanReviewScreen
 import com.example.ui.theme.DisciplineColors
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.NavyDeep
 import com.example.ui.theme.TealPrimary
 import com.example.ui.viewmodel.FitnessViewModel
+import com.example.ui.viewmodel.GymOnboardingStep
+import com.example.ui.viewmodel.GymOnboardingViewModel
 import java.util.Locale
 
 @Composable
 fun GymScreen(
-    fitnessViewModel: FitnessViewModel
+    fitnessViewModel: FitnessViewModel,
+    gymOnboardingViewModel: GymOnboardingViewModel? = null
 ) {
     val haptics = LocalHapticFeedback.current
     val settings by fitnessViewModel.settings.collectAsState()
+
+    if (!settings.gymPlanConfigured && gymOnboardingViewModel != null) {
+        val onboardingState by gymOnboardingViewModel.uiState.collectAsState()
+        when (onboardingState.step) {
+            GymOnboardingStep.CHOICE -> GymOnboardingChoiceScreen(
+                isRemoteAiConfigured = onboardingState.isRemoteAiConfigured,
+                onUseDefaultSplit = gymOnboardingViewModel::useDefault7DaySplit,
+                onBuildWithAi = gymOnboardingViewModel::openAiIntake
+            )
+            GymOnboardingStep.AI_INTAKE -> GymAiIntakeScreen(
+                uiState = onboardingState,
+                onBack = gymOnboardingViewModel::openChoice,
+                onUpdateIntake = gymOnboardingViewModel::updateIntake,
+                onGenerate = gymOnboardingViewModel::generatePlanDraft
+            )
+            GymOnboardingStep.REVIEW -> WorkoutPlanReviewScreen(
+                uiState = onboardingState,
+                currentProteinTargetGrams = settings.proteinTargetGrams,
+                currentWaterTargetMl = settings.waterTargetMl,
+                onBack = gymOnboardingViewModel::openChoice,
+                onEditExercise = gymOnboardingViewModel::updateExercise,
+                onDeleteExercise = gymOnboardingViewModel::deleteExercise,
+                onMoveExercise = gymOnboardingViewModel::moveExercise,
+                onAddExercise = gymOnboardingViewModel::addExercise,
+                onToggleProteinSuggestion = gymOnboardingViewModel::toggleApplyProteinSuggestion,
+                onToggleWaterSuggestion = gymOnboardingViewModel::toggleApplyWaterSuggestion,
+                onClearError = gymOnboardingViewModel::clearError,
+                onApprove = {
+                    gymOnboardingViewModel.approveAndApply {
+                        fitnessViewModel.selectCycleDay(1)
+                    }
+                }
+            )
+        }
+        return
+    }
     val dayPlans by fitnessViewModel.dayPlans.collectAsState()
     val allExercises by fitnessViewModel.allExercises.collectAsState()
     val selectedDay by fitnessViewModel.selectedCycleDay.collectAsState()

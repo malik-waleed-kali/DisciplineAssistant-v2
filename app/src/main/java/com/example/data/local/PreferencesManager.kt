@@ -25,6 +25,7 @@ class PreferencesManager(private val context: Context) {
     private object Keys {
         val USER_NAME = stringPreferencesKey("user_name")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val GYM_PLAN_CONFIGURED = booleanPreferencesKey("gym_plan_configured")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val USE_24H = booleanPreferencesKey("use_24h")
         val DAY_START = intPreferencesKey("day_start_min")
@@ -67,6 +68,7 @@ class PreferencesManager(private val context: Context) {
         UserSettings(
             userName = p[Keys.USER_NAME] ?: "",
             onboardingCompleted = p[Keys.ONBOARDING_COMPLETED] ?: false,
+            gymPlanConfigured = p[Keys.GYM_PLAN_CONFIGURED] ?: false,
             themeMode = runCatching { ThemeMode.valueOf(p[Keys.THEME_MODE] ?: "SYSTEM") }.getOrDefault(ThemeMode.SYSTEM),
             use24HourFormat = p[Keys.USE_24H] ?: false,
             dayStartMinutes = p[Keys.DAY_START] ?: 210,
@@ -111,6 +113,7 @@ class PreferencesManager(private val context: Context) {
             val current = UserSettings(
                 userName = p[Keys.USER_NAME] ?: "",
                 onboardingCompleted = p[Keys.ONBOARDING_COMPLETED] ?: false,
+                gymPlanConfigured = p[Keys.GYM_PLAN_CONFIGURED] ?: false,
                 themeMode = runCatching { ThemeMode.valueOf(p[Keys.THEME_MODE] ?: "SYSTEM") }.getOrDefault(ThemeMode.SYSTEM),
                 use24HourFormat = p[Keys.USE_24H] ?: false,
                 dayStartMinutes = p[Keys.DAY_START] ?: 210,
@@ -149,6 +152,7 @@ class PreferencesManager(private val context: Context) {
             val next = transform(current)
             p[Keys.USER_NAME] = next.userName
             p[Keys.ONBOARDING_COMPLETED] = next.onboardingCompleted
+            p[Keys.GYM_PLAN_CONFIGURED] = next.gymPlanConfigured
             p[Keys.THEME_MODE] = next.themeMode.name
             p[Keys.USE_24H] = next.use24HourFormat
             p[Keys.DAY_START] = next.dayStartMinutes
