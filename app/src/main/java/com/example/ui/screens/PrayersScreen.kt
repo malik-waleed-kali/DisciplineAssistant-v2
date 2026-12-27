@@ -1,7 +1,9 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,21 +19,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Calculate
-import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -58,20 +60,22 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.data.model.DisplayTaskState
 import com.example.data.model.PrayerCalcMethod
 import com.example.data.model.PrayerType
 import com.example.data.model.TaskStatus
 import com.example.domain.DateUtil
+import com.example.ui.components.AdaptiveContentContainer
+import com.example.ui.components.AnimatedCheckCircle
 import com.example.ui.components.NativeTimePickerDialog
-import com.example.ui.components.StatusBadge
-import com.example.ui.theme.DisciplineColors
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.viewmodel.DisciplineViewModel
+import java.util.Calendar
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PrayersScreen(
     viewModel: DisciplineViewModel
@@ -81,25 +85,23 @@ fun PrayersScreen(
     val selectedDate by viewModel.selectedDate.collectAsState()
     val prayers by viewModel.prayersForSelectedDate.collectAsState()
     val occurrences by viewModel.occurrencesForSelectedDate.collectAsState()
+    val calendarMonthPrayers by viewModel.calendarMonthPrayers.collectAsState()
     val nowMillis by viewModel.nowTickMillis.collectAsState()
 
     var editingPrayerTime by remember { mutableStateOf<PrayerType?>(null) }
     var showCalcDialog by remember { mutableStateOf(false) }
+    var showExtras by remember { mutableStateOf(false) }
 
     val prayerMap = remember(prayers) { prayers.associateBy { it.prayerType } }
     val fardCompleted = PrayerType.entries.filter { it.isFard }.count {
         prayerMap[it.name]?.status == TaskStatus.COMPLETED.name
     }
-    val totalCompleted = PrayerType.entries.count {
-        prayerMap[it.name]?.status == TaskStatus.COMPLETED.name
-    }
 
-    // Live countdown to next configured prayer
     val nowSecondsOfDay = remember(nowMillis) {
-        val cal = java.util.Calendar.getInstance().apply { timeInMillis = nowMillis }
-        cal.get(java.util.Calendar.HOUR_OF_DAY) * 3600 +
-            cal.get(java.util.Calendar.MINUTE) * 60 +
-            cal.get(java.util.Calendar.SECOND)
+        val cal = Calendar.getInstance().apply { timeInMillis = nowMillis }
+        cal.get(Calendar.HOUR_OF_DAY) * 3600 +
+            cal.get(Calendar.MINUTE) * 60 +
+            cal.get(Calendar.SECOND)
     }
     val nextPrayerPair = remember(settings, nowSecondsOfDay) {
         val configured = PrayerType.entries.mapNotNull { p ->
@@ -115,307 +117,348 @@ fun PrayersScreen(
         }
     }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        // Serenity Hero Banner with Next Prayer Countdown
-        item {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 178.dp)
-                    .clip(MaterialTheme.shapes.large)
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.prayer_serenity_banner_1798045654911),
-                    contentDescription = "Serene twilight geometric arch banner",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.matchParentSize()
-                )
+    val todayIso = remember { DateUtil.todayIso() }
+    val last7Range = remember(todayIso) {
+        (6 downTo 0).map { offset -> DateUtil.addDays(todayIso, -offset) }
+    }
+    val weeklyPrayerByDate = remember(calendarMonthPrayers, last7Range) {
+        val fardNames = PrayerType.entries.filter { it.isFard }.map { it.name }.toSet()
+        last7Range.map { iso ->
+            val done = calendarMonthPrayers.count {
+                it.scheduledDate == iso && it.prayerType in fardNames && it.status == TaskStatus.COMPLETED.name
+            }
+            DateUtil.dayOfWeekLetter(iso) to done
+        }
+    }
+
+    AdaptiveContentContainer(
+        modifier = Modifier.background(MaterialTheme.colorScheme.background)
+    ) { _, hPad ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = hPad, end = hPad, top = 12.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Calm Hero Countdown Banner
+            item {
                 Box(
                     modifier = Modifier
-                        .matchParentSize()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color(0x330B1424), Color(0xDD0F1F38))
-                            )
-                        )
-                )
-                Column(
-                    modifier = Modifier
                         .fillMaxWidth()
-                        .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp)
+                        .heightIn(min = 164.dp)
+                        .clip(RoundedCornerShape(22.dp))
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Image(
+                        painter = painterResource(id = R.drawable.prayer_serenity_banner_1798045654911),
+                        contentDescription = "Serene twilight banner",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.matchParentSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color(0x330B1424), Color(0xDD0F1F38))
+                                )
+                            )
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Text(
-                            text = "PRAYER TRACKER",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = Color(0xFFBFF0EA),
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Surface(
-                            color = Color(0x33FFFFFF),
-                            shape = RoundedCornerShape(8.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "$fardCompleted/5 Fard • $totalCompleted/6 Total",
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
-                                color = Color.White,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis
+                                text = "Prayers",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color(0xFFBFF0EA),
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "$fardCompleted of 5 fard done",
+                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFontFamily),
+                                color = Color(0xFFD5E4F0),
+                                maxLines = 1
                             )
                         }
-                    }
-                    Column {
                         if (nextPrayerPair != null) {
                             val (nextP, targetSec) = nextPrayerPair
                             val rem = (targetSec - nowSecondsOfDay).toLong().coerceAtLeast(0)
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "Next: ${nextP.displayName}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = Color(0xFFD5E4F0)
+                                )
+                                Text(
+                                    text = DateUtil.formatCountdown(rem),
+                                    style = MaterialTheme.typography.displaySmall.copy(
+                                        fontFamily = MonoFontFamily,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = Color.White,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = DateUtil.formatTime(settings.manualPrayerTime(nextP), settings.use24HourFormat),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFFB5CCE0),
+                                    maxLines = 1
+                                )
+                            }
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = "Set prayer times",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    color = Color.White
+                                )
+                                Text(
+                                    text = "Tap any prayer time below or calculate offline.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFFD5E4F0)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Clean list of prayers (Name, Time, Checkmark) with simple dividers
+            item {
+                Spacer(modifier = Modifier.height(2.dp))
+            }
+            itemsIndexed(PrayerType.entries, key = { _, p -> p.name }) { index, prayer ->
+                val rec = prayerMap[prayer.name]
+                val isCompleted = rec?.status == TaskStatus.COMPLETED.name
+                val configuredMin = settings.manualPrayerTime(prayer) ?: rec?.scheduledTimeMinutes
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("prayer_card_${prayer.name.lowercase()}")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 60.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                val next = if (isCompleted) TaskStatus.PENDING else TaskStatus.COMPLETED
+                                viewModel.setPrayerStatus(prayer, next, selectedDate)
+                            }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AnimatedCheckCircle(
+                            checked = isCompleted,
+                            contentDescription = "Mark ${prayer.displayName} prayer",
+                            onToggle = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                val next = if (isCompleted) TaskStatus.PENDING else TaskStatus.COMPLETED
+                                viewModel.setPrayerStatus(prayer, next, selectedDate)
+                            },
+                            modifier = Modifier.testTag("prayer_toggle_${prayer.name.lowercase()}")
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Next: ${nextP.displayName}",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = Color(0xFFD5E4F0)
-                            )
-                            Text(
-                                text = DateUtil.formatCountdown(rem),
-                                style = MaterialTheme.typography.displaySmall.copy(
-                                    fontFamily = MonoFontFamily,
-                                    fontWeight = FontWeight.Bold
+                                text = prayer.displayName,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = if (isCompleted) FontWeight.Normal else FontWeight.SemiBold,
+                                    textDecoration = if (isCompleted) TextDecoration.LineThrough else TextDecoration.None
                                 ),
-                                color = Color.White
-                            )
-                            Text(
-                                text = "Configured for ${DateUtil.formatTime(settings.manualPrayerTime(nextP), settings.use24HourFormat)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFFB5CCE0),
+                                color = if (isCompleted) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                                else MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                        } else {
-                            Text(
-                                text = "Set your prayer times",
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = Color.White
-                            )
-                            Text(
-                                text = "Tap the clock icon on any prayer below or use offline calculation.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFFD5E4F0),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Daily Prayer Score & Calculation Action
-        item {
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                shape = MaterialTheme.shapes.large,
-                tonalElevation = 1.dp,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Daily Prayer Score", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                "${(fardCompleted * 20)}% obligatory • Synced with Today",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            if (!prayer.isFard) {
+                                Text(
+                                    text = "Optional",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
                         }
                         TextButton(
-                            onClick = { showCalcDialog = true },
-                            modifier = Modifier.testTag("prayer_calc_button")
+                            onClick = { editingPrayerTime = prayer },
+                            modifier = Modifier.heightIn(min = 48.dp)
                         ) {
-                            Icon(Icons.Outlined.Calculate, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(
+                                imageVector = Icons.Outlined.Schedule,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Calculate", maxLines = 1)
+                            Text(
+                                text = if (configuredMin != null) DateUtil.formatTime(configuredMin, settings.use24HourFormat) else "Set time",
+                                style = MaterialTheme.typography.labelLarge.copy(fontFamily = MonoFontFamily),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
                         }
                     }
-                    LinearProgressIndicator(
-                        progress = { fardCompleted / 5f },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(7.dp)
-                            .clip(RoundedCornerShape(4.dp)),
-                        color = DisciplineColors.semantic.completed,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant
-                    )
+                    if (index < PrayerType.entries.lastIndex) {
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                            modifier = Modifier.padding(start = 54.dp, end = 8.dp)
+                        )
+                    }
                 }
             }
-        }
 
-        // Six Prayers (Tahajjud + 5 Fard)
-        items(PrayerType.entries, key = { it.name }) { prayer ->
-            val rec = prayerMap[prayer.name]
-            val isCompleted = rec?.status == TaskStatus.COMPLETED.name
-            val configuredMin = settings.manualPrayerTime(prayer) ?: rec?.scheduledTimeMinutes
-            val displayState = when (rec?.status) {
-                TaskStatus.COMPLETED.name -> DisplayTaskState.COMPLETED
-                TaskStatus.MISSED.name -> DisplayTaskState.MISSED
-                TaskStatus.SKIPPED.name -> DisplayTaskState.SKIPPED
-                else -> if (nextPrayerPair?.first == prayer) DisplayTaskState.DUE_NOW else DisplayTaskState.PENDING
+            // Quiet offline calculator link
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(
+                        onClick = { showCalcDialog = true },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("prayer_calc_button")
+                    ) {
+                        Icon(Icons.Outlined.Calculate, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Calculate times offline", maxLines = 1)
+                    }
+                }
             }
 
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                shape = MaterialTheme.shapes.medium,
-                tonalElevation = 1.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("prayer_card_${prayer.name.lowercase()}")
-            ) {
+            // Collapsible Weekly Summary & Spiritual Habits
+            item {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .heightIn(min = 52.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { showExtras = !showExtras }
+                        .padding(horizontal = 4.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    IconButton(
-                        onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            val next = if (isCompleted) TaskStatus.PENDING else TaskStatus.COMPLETED
-                            viewModel.setPrayerStatus(prayer, next, selectedDate)
-                        },
-                        modifier = Modifier.testTag("prayer_toggle_${prayer.name.lowercase()}")
+                    Text(
+                        text = if (spiritualTasks.isNotEmpty()) "This week & daily dhikr" else "This week",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        imageVector = if (showExtras) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                AnimatedVisibility(visible = showExtras) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Icon(
-                            imageVector = if (isCompleted) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                            contentDescription = "Mark ${prayer.displayName} prayer",
-                            tint = if (isCompleted) DisciplineColors.semantic.completed else MaterialTheme.colorScheme.outline,
-                            modifier = Modifier.size(28.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                prayer.displayName,
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
+                        // Simple 7-day bar summary
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LinearProgressIndicator(
+                                progress = { fardCompleted / 5f },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(3.dp)),
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = MaterialTheme.colorScheme.surfaceVariant
                             )
-                            if (prayer.isFard) {
-                                Surface(
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                    shape = RoundedCornerShape(6.dp)
-                                ) {
-                                    Text(
-                                        "Fard",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
-                                }
-                            } else {
-                                Surface(
-                                    color = MaterialTheme.colorScheme.surfaceVariant,
-                                    shape = RoundedCornerShape(6.dp)
-                                ) {
-                                    Text(
-                                        "Optional",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                weeklyPrayerByDate.forEach { (letter, count) ->
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = "$count/5",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
+                                            color = if (count >= 5) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            text = letter,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
                         }
-                        Text(
-                            text = if (configuredMin != null) DateUtil.formatTime(configuredMin, settings.use24HourFormat)
-                            else "Time not configured",
-                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    StatusBadge(displayState, compact = true)
-                    IconButton(onClick = { editingPrayerTime = prayer }) {
-                        Icon(Icons.Outlined.Schedule, contentDescription = "Configure ${prayer.displayName} time")
-                    }
-                }
-            }
-        }
 
-        // Spiritual Habits (Quran, Wazaif, Surahs)
-        if (spiritualTasks.isNotEmpty()) {
-            item {
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                    Text("Spiritual Habits & Surahs", style = MaterialTheme.typography.titleMedium)
-                }
-                Text(
-                    "Personal, calm tracking synced directly with your Today routine.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            items(spiritualTasks, key = { it.occurrenceId }) { occ ->
-                val done = occ.status == TaskStatus.COMPLETED.name
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(onClick = {
-                            val next = if (done) TaskStatus.PENDING else TaskStatus.COMPLETED
-                            viewModel.setOccurrenceStatus(occ, next)
-                        }) {
-                            Icon(
-                                imageVector = if (done) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                                contentDescription = "Toggle ${occ.titleSnapshot}",
-                                tint = if (done) DisciplineColors.semantic.completed else MaterialTheme.colorScheme.outline
-                            )
-                        }
-                        Icon(Icons.Outlined.MenuBook, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            occ.titleSnapshot,
-                            style = MaterialTheme.typography.titleSmall,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (done) {
-                            StatusBadge(DisplayTaskState.COMPLETED, compact = true)
+                        if (spiritualTasks.isNotEmpty()) {
+                            Column {
+                                Text(
+                                    text = "Quran, Wazaif & Surahs",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(bottom = 4.dp)
+                                )
+                                spiritualTasks.forEachIndexed { idx, occ ->
+                                    val done = occ.status == TaskStatus.COMPLETED.name
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 52.dp)
+                                            .clickable {
+                                                val next = if (done) TaskStatus.PENDING else TaskStatus.COMPLETED
+                                                viewModel.setOccurrenceStatus(occ, next)
+                                            },
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        AnimatedCheckCircle(
+                                            checked = done,
+                                            contentDescription = "Toggle ${occ.titleSnapshot}",
+                                            onToggle = {
+                                                val next = if (done) TaskStatus.PENDING else TaskStatus.COMPLETED
+                                                viewModel.setOccurrenceStatus(occ, next)
+                                            }
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = occ.titleSnapshot,
+                                            style = MaterialTheme.typography.bodyLarge.copy(
+                                                textDecoration = if (done) TextDecoration.LineThrough else TextDecoration.None
+                                            ),
+                                            color = if (done) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                                            else MaterialTheme.colorScheme.onSurface,
+                                            softWrap = true,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    if (idx < spiritualTasks.lastIndex) {
+                                        HorizontalDivider(
+                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                            modifier = Modifier.padding(start = 54.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -450,7 +493,7 @@ fun PrayersScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        "Calculates prayer times completely offline using solar angles. Your existing times only change when you tap Apply.",
+                        "Calculates prayer times completely offline using solar angles. Your times only update when you tap Apply.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -496,7 +539,7 @@ fun PrayersScreen(
                     val lng = lngText.toDoubleOrNull()?.coerceIn(-180.0, 180.0) ?: return@Button
                     viewModel.applyOfflinePrayerCalculation(lat, lng, method)
                     showCalcDialog = false
-                }) { Text("Apply Times") }
+                }) { Text("Apply") }
             }
         )
     }

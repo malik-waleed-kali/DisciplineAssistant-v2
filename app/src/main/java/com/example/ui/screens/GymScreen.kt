@@ -1,8 +1,8 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,10 +26,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Pause
@@ -38,13 +41,11 @@ import androidx.compose.material.icons.outlined.SelfImprovement
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.UploadFile
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -67,30 +68,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.R
 import com.example.data.local.ExerciseDefinitionEntity
-import com.example.data.local.WorkoutDayPlanEntity
 import com.example.domain.AnalyticsEngine
 import com.example.domain.DateUtil
+import com.example.ui.components.AdaptiveContentContainer
+import com.example.ui.components.AnimatedCheckCircle
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.screens.gym.onboarding.GymAiIntakeScreen
 import com.example.ui.screens.gym.onboarding.GymOnboardingChoiceScreen
 import com.example.ui.screens.gym.onboarding.WorkoutPlanReviewScreen
-import com.example.ui.theme.DisciplineColors
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.NavyDeep
-import com.example.ui.theme.TealPrimary
 import com.example.ui.viewmodel.FitnessViewModel
 import com.example.ui.viewmodel.GymOnboardingStep
 import com.example.ui.viewmodel.GymOnboardingViewModel
@@ -139,6 +135,7 @@ fun GymScreen(
         }
         return
     }
+
     val dayPlans by fitnessViewModel.dayPlans.collectAsState()
     val allExercises by fitnessViewModel.allExercises.collectAsState()
     val selectedDay by fitnessViewModel.selectedCycleDay.collectAsState()
@@ -150,6 +147,8 @@ fun GymScreen(
     val allSetLogs by fitnessViewModel.allSetLogs.collectAsState()
 
     var innerTab by remember { mutableIntStateOf(0) } // 0=Workout, 1=Nutrition, 2=History
+    var workoutExpanded by remember { mutableStateOf(false) }
+    var showManageTools by remember { mutableStateOf(false) }
     var showAddExercise by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
     var showEditRecovery by remember { mutableStateOf(false) }
@@ -181,180 +180,174 @@ fun GymScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = if (restTimer.isActive) 112.dp else 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            // Hero Banner
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 132.dp)
-                        .clip(MaterialTheme.shapes.large)
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.gym_focus_banner_1798045655509),
-                        contentDescription = "Gym focus abstract banner",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.matchParentSize()
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        AdaptiveContentContainer { _, hPad ->
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = hPad,
+                    end = hPad,
+                    top = 12.dp,
+                    bottom = if (restTimer.isActive) 120.dp else 32.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // Clean Title
+                item {
+                    Text(
+                        text = "Gym",
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onBackground
                     )
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .background(Brush.horizontalGradient(listOf(Color(0xEE0B1424), Color(0x660F1F38))))
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text(
-                            text = "GYM & WORKOUT STUDIO",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = Color(0xFF8DE3DC)
-                        )
-                        Column {
-                            Text(
-                                text = currentPlan?.let { "${it.label}: ${it.title}" } ?: "7-Day Training Split",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = Color.White,
-                                maxLines = 2
-                            )
-                            val daySuffix = DateUtil.scheduledWeekdayShortForCycleDay(
-                                cycleDay = currentPlan?.cycleDay ?: settings.activeWorkoutCycleDay,
-                                startDateIso = settings.workoutScheduleStartDate,
-                                startDayOfWeek = settings.workoutScheduleStartDayOfWeek
-                            )?.let { " • $it" } ?: ""
-                            Text(
-                                text = "Day ${currentPlan?.cycleDay ?: settings.activeWorkoutCycleDay} of 7$daySuffix • Rest days never count as missed",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFFBDD0E2)
+                }
+
+                // Clean Segmented Pill: Workout | Nutrition | History
+                item {
+                    val tabs = listOf("Workout", "Nutrition", "History")
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        tabs.forEachIndexed { idx, label ->
+                            SegmentedButton(
+                                selected = innerTab == idx,
+                                onClick = { innerTab = idx },
+                                shape = SegmentedButtonDefaults.itemShape(index = idx, count = tabs.size),
+                                label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                modifier = Modifier.heightIn(min = 48.dp)
                             )
                         }
                     }
                 }
-            }
 
-            // Inner Segmented Tabs
-            item {
-                val tabs = listOf("Workout", "Nutrition", "History & PRs")
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    tabs.forEachIndexed { idx, label ->
-                        SegmentedButton(
-                            selected = innerTab == idx,
-                            onClick = { innerTab = idx },
-                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = tabs.size),
-                            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                        )
-                    }
-                }
-            }
-
-            when (innerTab) {
-                0 -> {
-                    // Schedule Start Day / Date Banner
-                    item {
-                        WorkoutStartScheduleBanner(
-                            settings = settings,
-                            dayPlans = dayPlans,
-                            todayIso = todayIso,
-                            onEditClick = { showStartScheduleDialog = true }
-                        )
-                    }
-
-                    // Exact 7-Day Split Selector (with mapped weekday when configured)
-                    item {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            dayPlans.forEach { plan ->
-                                val dayShort = DateUtil.scheduledWeekdayShortForCycleDay(
-                                    cycleDay = plan.cycleDay,
-                                    startDateIso = settings.workoutScheduleStartDate,
-                                    startDayOfWeek = settings.workoutScheduleStartDayOfWeek
-                                )
-                                val isToday = scheduledTodayCycleDay == plan.cycleDay
-                                val chipLabel = buildString {
-                                    append(plan.label)
-                                    if (dayShort != null) append(" • $dayShort")
-                                    if (isToday) append(" ★")
-                                }
-                                FilterChip(
-                                    selected = selectedDay == plan.cycleDay,
-                                    onClick = { fitnessViewModel.selectCycleDay(plan.cycleDay) },
-                                    label = { Text(chipLabel) },
-                                    modifier = Modifier.testTag("gym_day_chip_${plan.cycleDay}")
-                                )
-                            }
-                        }
-                    }
-
-                    if (currentPlan != null) {
-                        if (currentPlan.isRestDay) {
-                            // Rest and Recovery Checklist
+                when (innerTab) {
+                    0 -> {
+                        // ONE Clear Primary Action Hero Card at the top
+                        if (currentPlan != null) {
                             item {
                                 Surface(
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                    shape = MaterialTheme.shapes.large,
+                                    color = if (currentPlan.isRestDay) MaterialTheme.colorScheme.surface
+                                    else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                                    shape = RoundedCornerShape(22.dp),
+                                    tonalElevation = 1.dp,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Column(
-                                        modifier = Modifier.padding(16.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        modifier = Modifier.padding(20.dp),
+                                        verticalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Icon(Icons.Outlined.SelfImprovement, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                            Text("${currentPlan.label} — Rest & Recovery", style = MaterialTheme.typography.titleMedium)
+                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text(
+                                                text = if (currentPlan.isRestDay) "Recovery" else "${currentPlan.label} • ${dayExercises.size} exercises",
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                color = if (currentPlan.isRestDay) MaterialTheme.colorScheme.onSurfaceVariant
+                                                else MaterialTheme.colorScheme.primary,
+                                                maxLines = 1
+                                            )
+                                            Text(
+                                                text = if (currentPlan.isRestDay) "Today is a Rest Day" else currentPlan.title,
+                                                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                softWrap = true
+                                            )
+                                            Text(
+                                                text = if (currentPlan.isRestDay) {
+                                                    "Rest supports growth and never counts as missed."
+                                                } else {
+                                                    "Tap below when you're ready to log your sets."
+                                                },
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                         }
-                                        Text(
-                                            "Recovery days support muscle growth and never count as missed workouts.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                                        )
+
+                                        if (currentPlan.isRestDay) {
+                                            Button(
+                                                onClick = { showFinishDialog = true },
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .heightIn(min = 50.dp)
+                                            ) {
+                                                Icon(Icons.Outlined.SelfImprovement, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text("Log Rest Day Complete", maxLines = 1)
+                                            }
+                                        } else {
+                                            Button(
+                                                onClick = { workoutExpanded = !workoutExpanded },
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .heightIn(min = 50.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (workoutExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.PlayArrow,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(
+                                                    text = if (workoutExpanded) "Hide Workout Log" else "Start Day ${currentPlan.cycleDay} Workout",
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
+                        }
 
-                            val itemsList = currentPlan.recoveryChecklistText
-                                .lines()
-                                .map { it.trim() }
-                                .filter { it.isNotEmpty() }
-
-                            if (itemsList.isEmpty()) {
-                                item {
-                                    EmptyStateCard(
-                                        icon = Icons.Outlined.SelfImprovement,
-                                        title = "Complete Rest Day",
-                                        subtitle = "Your workout schedule marks ${currentPlan.label} for complete rest. Optionally add personal recovery notes or stretching items below.",
-                                        action = {
-                                            Button(onClick = { showEditRecovery = true }) {
-                                                Text("Add Recovery Notes")
-                                            }
-                                        }
+                        // Simple 7-Day Strip
+                        item {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                dayPlans.forEach { plan ->
+                                    val dayShort = DateUtil.scheduledWeekdayShortForCycleDay(
+                                        cycleDay = plan.cycleDay,
+                                        startDateIso = settings.workoutScheduleStartDate,
+                                        startDayOfWeek = settings.workoutScheduleStartDayOfWeek
+                                    )
+                                    val isToday = scheduledTodayCycleDay == plan.cycleDay
+                                    val label = buildString {
+                                        append("D${plan.cycleDay}")
+                                        if (dayShort != null) append(" $dayShort")
+                                        if (isToday) append(" •")
+                                    }
+                                    FilterChip(
+                                        selected = selectedDay == plan.cycleDay,
+                                        onClick = { fitnessViewModel.selectCycleDay(plan.cycleDay) },
+                                        label = { Text(label, maxLines = 1) },
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("gym_day_chip_${plan.cycleDay}")
                                     )
                                 }
-                            } else {
-                                items(itemsList) { itemText ->
-                                    val checked = itemText in checkedRecovery
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.surface,
-                                        shape = MaterialTheme.shapes.medium,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
+                            }
+                        }
+
+                        if (currentPlan != null) {
+                            if (currentPlan.isRestDay) {
+                                val itemsList = currentPlan.recoveryChecklistText
+                                    .lines()
+                                    .map { it.trim() }
+                                    .filter { it.isNotEmpty() }
+
+                                if (itemsList.isNotEmpty()) {
+                                    items(itemsList) { itemText ->
+                                        val checked = itemText in checkedRecovery
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                                                .heightIn(min = 48.dp)
+                                                .clickable { fitnessViewModel.toggleRecoveryItem(itemText) }
+                                                .padding(vertical = 4.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Checkbox(
@@ -363,96 +356,79 @@ fun GymScreen(
                                             )
                                             Text(itemText, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                                         }
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                                     }
                                 }
+
                                 item {
-                                    OutlinedButton(
+                                    TextButton(
                                         onClick = { showEditRecovery = true },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) { Text("Edit Recovery Checklist") }
-                                }
-                            }
-
-                            item {
-                                Button(
-                                    onClick = { showFinishDialog = true },
-                                    modifier = Modifier.fillMaxWidth().height(50.dp)
-                                ) {
-                                    Icon(Icons.Outlined.CheckCircle, contentDescription = null)
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Log Rest Day Complete")
-                                }
-                            }
-                        } else {
-                            // Training Day Configuration Actions
-                            item {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    OutlinedButton(
-                                        onClick = { showAddExercise = true },
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 48.dp)
+                                        modifier = Modifier.heightIn(min = 48.dp)
                                     ) {
-                                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Add Exercise", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(
+                                            if (itemsList.isEmpty()) "Add optional recovery checklist" else "Edit recovery checklist",
+                                            maxLines = 1
+                                        )
                                     }
-                                    OutlinedButton(
-                                        onClick = { showImportDialog = true },
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 48.dp)
-                                    ) {
-                                        Icon(Icons.Outlined.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Import Plan", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                }
-                            }
-
-                            if (dayExercises.isEmpty()) {
-                                item {
-                                    EmptyStateCard(
-                                        icon = Icons.Outlined.FitnessCenter,
-                                        title = "No exercises listed",
-                                        subtitle = "Add or import exercises for ${currentPlan.label} (${currentPlan.title}).",
-                                        action = {
-                                            Button(onClick = { showImportDialog = true }) {
-                                                Text("Import Workout Plan")
-                                            }
-                                        }
-                                    )
                                 }
                             } else {
-                                // Preserve exact PDF order while showing clean muscle-group section labels
-                                val groupedByMuscle = dayExercises.fold(mutableListOf<Pair<String, MutableList<ExerciseDefinitionEntity>>>()) { acc, ex ->
-                                    val key = ex.muscleGroup.trim().ifEmpty { "General" }
-                                    if (acc.isNotEmpty() && acc.last().first.equals(key, ignoreCase = true)) {
-                                        acc.last().second.add(ex)
-                                    } else {
-                                        acc.add(key to mutableListOf(ex))
-                                    }
-                                    acc
-                                }
-                                groupedByMuscle.forEach { (muscleLabel, groupExercises) ->
-                                    item(key = "header_${selectedDay}_${muscleLabel}_${groupExercises.first().id}") {
-                                        Surface(
-                                            color = MaterialTheme.colorScheme.secondaryContainer,
-                                            shape = RoundedCornerShape(8.dp),
-                                            modifier = Modifier.padding(top = 4.dp)
-                                        ) {
-                                            Text(
-                                                text = muscleLabel.uppercase(Locale.US),
-                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                // Clean preview list when collapsed, full logging rows when expanded
+                                if (!workoutExpanded) {
+                                    item {
+                                        if (dayExercises.isEmpty()) {
+                                            EmptyStateCard(
+                                                icon = Icons.Outlined.FitnessCenter,
+                                                title = "No exercises added yet",
+                                                subtitle = "Add exercises to build ${currentPlan.label}.",
+                                                action = {
+                                                    Button(onClick = { showAddExercise = true }) {
+                                                        Text("Add Exercise")
+                                                    }
+                                                }
                                             )
+                                        } else {
+                                            Column {
+                                                dayExercises.forEachIndexed { idx, ex ->
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .heightIn(min = 54.dp)
+                                                            .clickable { workoutExpanded = true }
+                                                            .padding(horizontal = 4.dp, vertical = 10.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.SpaceBetween
+                                                    ) {
+                                                        Column(modifier = Modifier.weight(1f)) {
+                                                            Text(
+                                                                text = ex.name,
+                                                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                                                                maxLines = 2,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+                                                            Text(
+                                                                text = ex.muscleGroup,
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                            )
+                                                        }
+                                                        Spacer(modifier = Modifier.width(8.dp))
+                                                        Text(
+                                                            text = "${ex.targetSets} × ${ex.targetRepsMin}–${ex.targetRepsMax}",
+                                                            style = MaterialTheme.typography.labelLarge.copy(fontFamily = MonoFontFamily),
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            maxLines = 1
+                                                        )
+                                                    }
+                                                    if (idx < dayExercises.lastIndex) {
+                                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
-                                    items(groupExercises, key = { it.id }) { ex ->
+                                } else {
+                                    // Full interactive logging session
+                                    items(dayExercises, key = { it.id }) { ex ->
                                         val exSets = activeSets.filter { it.exerciseId == ex.id }
                                         val hint = overloadHints[ex.id]
                                         val lastSummary = remember(ex.id, allSessions, allSetLogs) {
@@ -463,7 +439,7 @@ fun GymScreen(
 
                                         Surface(
                                             color = MaterialTheme.colorScheme.surface,
-                                            shape = MaterialTheme.shapes.large,
+                                            shape = RoundedCornerShape(18.dp),
                                             tonalElevation = 1.dp,
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
@@ -479,238 +455,207 @@ fun GymScreen(
                                                     Column(modifier = Modifier.weight(1f)) {
                                                         Text(
                                                             ex.name,
-                                                            style = MaterialTheme.typography.titleMedium,
+                                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                                                             maxLines = 2,
                                                             overflow = TextOverflow.Ellipsis
                                                         )
                                                         Text(
-                                                            "${ex.muscleGroup} • ${ex.targetSets} × ${ex.targetRepsMin}–${ex.targetRepsMax} reps • Rest ${ex.restSeconds}s",
+                                                            "${ex.targetSets} × ${ex.targetRepsMin}–${ex.targetRepsMax} • Rest ${ex.restSeconds}s",
                                                             style = MaterialTheme.typography.bodySmall,
                                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                                         )
-                                                        if (ex.instructions.isNotBlank()) {
-                                                            Text(
-                                                                ex.instructions,
-                                                                style = MaterialTheme.typography.labelSmall,
-                                                                color = MaterialTheme.colorScheme.secondary
-                                                            )
-                                                        }
                                                     }
-                                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                                        IconButton(
-                                                            onClick = { editingExercise = ex },
-                                                            modifier = Modifier.testTag("gym_edit_exercise_${ex.id}")
-                                                        ) {
-                                                            Icon(
-                                                                Icons.Outlined.Edit,
-                                                                contentDescription = "Edit ${ex.name}",
-                                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                                            )
-                                                        }
-                                                        IconButton(onClick = { fitnessViewModel.deleteExercise(ex) }) {
-                                                            Icon(
-                                                                Icons.Outlined.DeleteOutline,
-                                                                contentDescription = "Remove exercise",
-                                                                tint = MaterialTheme.colorScheme.error
-                                                            )
-                                                        }
+                                                    IconButton(
+                                                        onClick = { editingExercise = ex },
+                                                        modifier = Modifier.testTag("gym_edit_exercise_${ex.id}")
+                                                    ) {
+                                                        Icon(Icons.Outlined.Edit, contentDescription = "Edit ${ex.name}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    }
+                                                    IconButton(onClick = { fitnessViewModel.deleteExercise(ex) }) {
+                                                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "Remove exercise", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                                     }
                                                 }
 
-                                            if (hint != null) {
-                                                Surface(
-                                                    color = DisciplineColors.semantic.completed.copy(alpha = 0.12f),
-                                                    shape = RoundedCornerShape(8.dp),
-                                                    modifier = Modifier.fillMaxWidth()
-                                                ) {
+                                                if (hint != null) {
                                                     Row(
-                                                        modifier = Modifier.padding(8.dp),
                                                         verticalAlignment = Alignment.CenterVertically,
                                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                                     ) {
-                                                        Icon(
-                                                            Icons.Outlined.TrendingUp,
-                                                            contentDescription = null,
-                                                            tint = DisciplineColors.semantic.completed,
-                                                            modifier = Modifier.size(16.dp)
-                                                        )
+                                                        Icon(Icons.Outlined.TrendingUp, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                                                        Text(hint.message, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                                    }
+                                                }
+
+                                                if (lastSummary != null) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                    ) {
+                                                        Icon(Icons.Outlined.History, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
                                                         Text(
-                                                            hint.message,
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = MaterialTheme.colorScheme.onSurface
+                                                            "Last: ${formatWeight(lastSummary.bestSet.weightKg * displayFactor, unit)} $unit × ${lastSummary.bestSet.reps} (${AnalyticsEngine.formatRelativeSessionDate(lastSummary.sessionDateIso, todayIso)})",
+                                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                }
+
+                                                exSets.forEach { setEntry ->
+                                                    val displayWeight = setEntry.weightKg * displayFactor
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                    ) {
+                                                        Text(
+                                                            "S${setEntry.setNumber}",
+                                                            style = MaterialTheme.typography.labelLarge.copy(fontFamily = MonoFontFamily),
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            modifier = Modifier.width(26.dp)
+                                                        )
+                                                        OutlinedTextField(
+                                                            value = if (displayWeight == 0.0) "" else formatWeight(displayWeight, unit),
+                                                            onValueChange = { txt ->
+                                                                val parsed = txt.toDoubleOrNull() ?: 0.0
+                                                                val kg = if (unit == "lb") parsed / 2.20462 else parsed
+                                                                fitnessViewModel.updateSetWeight(ex.id, setEntry.setNumber, kg)
+                                                            },
+                                                            label = { Text(unit) },
+                                                            singleLine = true,
+                                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                                            modifier = Modifier.weight(1f)
+                                                        )
+                                                        OutlinedTextField(
+                                                            value = if (setEntry.reps == 0) "" else setEntry.reps.toString(),
+                                                            onValueChange = { txt ->
+                                                                fitnessViewModel.updateSetReps(ex.id, setEntry.setNumber, txt.toIntOrNull() ?: 0)
+                                                            },
+                                                            label = { Text("reps") },
+                                                            singleLine = true,
+                                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                                            modifier = Modifier.weight(0.9f)
+                                                        )
+                                                        AnimatedCheckCircle(
+                                                            checked = setEntry.isCompleted,
+                                                            contentDescription = "Complete set ${setEntry.setNumber}",
+                                                            onToggle = {
+                                                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                                fitnessViewModel.toggleSetCompleted(ex.id, setEntry.setNumber)
+                                                            }
                                                         )
                                                     }
                                                 }
                                             }
+                                        }
+                                    }
 
-                                                // Last Session Progress Card
-                                                if (lastSummary != null) {
-                                                    val bestDisplayW = lastSummary.bestSet.weightKg * displayFactor
-                                                    val setsBreakdown = lastSummary.sets.joinToString(" • ") { s ->
-                                                        "S${s.setNumber}: ${formatWeight(s.weightKg * displayFactor, unit)} $unit × ${s.reps}"
-                                                    }
-                                                    Surface(
-                                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                                                        shape = RoundedCornerShape(10.dp),
-                                                        modifier = Modifier.fillMaxWidth()
-                                                    ) {
-                                                        Column(
-                                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                                                        ) {
-                                                            Row(
-                                                                verticalAlignment = Alignment.CenterVertically,
-                                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                                            ) {
-                                                                Icon(
-                                                                    Icons.Outlined.History,
-                                                                    contentDescription = null,
-                                                                    tint = MaterialTheme.colorScheme.primary,
-                                                                    modifier = Modifier.size(14.dp)
-                                                                )
-                                                                Text(
-                                                                    "Last time • ${AnalyticsEngine.formatRelativeSessionDate(lastSummary.sessionDateIso, todayIso)}",
-                                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                                                    color = MaterialTheme.colorScheme.primary
-                                                                )
-                                                            }
-                                                            Text(
-                                                                "Best: ${formatWeight(bestDisplayW, unit)} $unit × ${lastSummary.bestSet.reps} reps",
-                                                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFontFamily, fontWeight = FontWeight.SemiBold),
-                                                                color = MaterialTheme.colorScheme.onSurface
-                                                            )
-                                                            Text(
-                                                                setsBreakdown,
-                                                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
-                                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                            )
-                                                        }
-                                                    }
-                                                }
-
-                                                // Set Rows with per-set last-time comparison
-                                                exSets.forEach { setEntry ->
-                                                    val displayWeight = setEntry.weightKg * displayFactor
-                                                    val prevSet = lastSummary?.sets?.find { it.setNumber == setEntry.setNumber }
-                                                        ?: lastSummary?.bestSet
-                                                    val delta = AnalyticsEngine.compareSetProgress(
-                                                        currentWeightKg = setEntry.weightKg,
-                                                        currentReps = setEntry.reps,
-                                                        previousSet = prevSet,
-                                                        unitLabel = unit
-                                                    )
-                                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                        Row(
-                                                            modifier = Modifier.fillMaxWidth(),
-                                                            verticalAlignment = Alignment.CenterVertically,
-                                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                                        ) {
-                                                            Text(
-                                                                "S${setEntry.setNumber}",
-                                                                style = MaterialTheme.typography.labelLarge.copy(fontFamily = MonoFontFamily),
-                                                                modifier = Modifier.width(26.dp),
-                                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                            )
-                                                            OutlinedTextField(
-                                                                value = if (displayWeight == 0.0) "" else formatWeight(displayWeight, unit),
-                                                                onValueChange = { txt ->
-                                                                    val parsed = txt.toDoubleOrNull() ?: 0.0
-                                                                    val kg = if (unit == "lb") parsed / 2.20462 else parsed
-                                                                    fitnessViewModel.updateSetWeight(ex.id, setEntry.setNumber, kg)
-                                                                },
-                                                                label = { Text(unit) },
-                                                                singleLine = true,
-                                                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                                                modifier = Modifier.weight(1f)
-                                                            )
-                                                            OutlinedTextField(
-                                                                value = if (setEntry.reps == 0) "" else setEntry.reps.toString(),
-                                                                onValueChange = { txt ->
-                                                                    fitnessViewModel.updateSetReps(ex.id, setEntry.setNumber, txt.toIntOrNull() ?: 0)
-                                                                },
-                                                                label = { Text("reps") },
-                                                                singleLine = true,
-                                                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                                                modifier = Modifier.weight(0.9f)
-                                                            )
-                                                            IconButton(
-                                                                onClick = {
-                                                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                                    fitnessViewModel.toggleSetCompleted(ex.id, setEntry.setNumber)
-                                                                }
-                                                            ) {
-                                                                Icon(
-                                                                    imageVector = if (setEntry.isCompleted) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                                                                    contentDescription = "Complete set ${setEntry.setNumber}",
-                                                                    tint = if (setEntry.isCompleted) DisciplineColors.semantic.completed else MaterialTheme.colorScheme.outline,
-                                                                    modifier = Modifier.size(28.dp)
-                                                                )
-                                                            }
-                                                        }
-                                                        if (prevSet != null) {
-                                                            Row(
-                                                                modifier = Modifier
-                                                                    .fillMaxWidth()
-                                                                    .padding(start = 32.dp, end = 8.dp),
-                                                                horizontalArrangement = Arrangement.SpaceBetween
-                                                            ) {
-                                                                Text(
-                                                                    "Last: ${formatWeight(prevSet.weightKg * displayFactor, unit)} $unit × ${prevSet.reps}",
-                                                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
-                                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                                )
-                                                                if (delta != null) {
-                                                                    Text(
-                                                                        delta.label,
-                                                                        style = MaterialTheme.typography.labelSmall.copy(
-                                                                            fontFamily = MonoFontFamily,
-                                                                            fontWeight = if (delta.isImproved) FontWeight.Bold else FontWeight.Normal
-                                                                        ),
-                                                                        color = when {
-                                                                            delta.isImproved -> DisciplineColors.semantic.completed
-                                                                            delta.isMatched -> MaterialTheme.colorScheme.onSurfaceVariant
-                                                                            else -> MaterialTheme.colorScheme.outline
-                                                                        }
-                                                                    )
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                }
+                                    item {
+                                        Button(
+                                            onClick = { showFinishDialog = true },
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 52.dp)
+                                                .testTag("gym_finish_workout_button")
+                                        ) {
+                                            Icon(Icons.Outlined.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Finish & Save Workout", maxLines = 1)
                                         }
                                     }
                                 }
-                                }
+                            }
 
-                                item {
-                                    Button(
-                                        onClick = { showFinishDialog = true },
+                            // Progressive disclosure for plan management tools
+                            item {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { showManageTools = !showManageTools }
+                                        .padding(horizontal = 4.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "Manage plan & schedule",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Icon(
+                                        imageVector = if (showManageTools) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                AnimatedVisibility(visible = showManageTools) {
+                                    Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(52.dp)
-                                            .testTag("gym_finish_workout_button")
+                                            .padding(top = 6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Icon(Icons.Outlined.CheckCircle, contentDescription = null)
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Finish & Save Workout")
+                                        OutlinedButton(
+                                            onClick = { showStartScheduleDialog = true },
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 48.dp)
+                                                .testTag("gym_set_start_day_button")
+                                        ) {
+                                            Icon(Icons.Outlined.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Set weekly start day", maxLines = 1)
+                                        }
+                                        if (!currentPlan.isRestDay) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                OutlinedButton(
+                                                    onClick = { showAddExercise = true },
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .heightIn(min = 48.dp)
+                                                ) {
+                                                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text("Add", maxLines = 1)
+                                                }
+                                                OutlinedButton(
+                                                    onClick = { showImportDialog = true },
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .heightIn(min = 48.dp)
+                                                ) {
+                                                    Icon(Icons.Outlined.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text("Import", maxLines = 1)
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                }
 
-                1 -> {
-                    item { NutritionAndWeightSection(fitnessViewModel) }
-                }
+                    1 -> {
+                        item { NutritionAndWeightSection(fitnessViewModel) }
+                    }
 
-                2 -> {
-                    item { WorkoutHistorySection(allSessions, allSetLogs, settings.weightUnit.label) }
+                    2 -> {
+                        item { WorkoutHistorySection(allSessions, allSetLogs, settings.weightUnit.label) }
+                    }
                 }
             }
         }
 
-        // Floating Non-Blocking Rest Timer
+        // Floating Non-Blocking Rest Timer (responsive compact/regular)
         AnimatedVisibility(
             visible = restTimer.isActive,
             modifier = Modifier
@@ -720,12 +665,12 @@ fun GymScreen(
             Surface(
                 color = NavyDeep,
                 shape = RoundedCornerShape(18.dp),
-                shadowElevation = 8.dp,
+                shadowElevation = 6.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    val compactTimer = maxWidth < 370.dp
-                    if (compactTimer) {
+                    val compact = maxWidth < 370.dp
+                    if (compact) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -781,7 +726,7 @@ fun GymScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
@@ -870,15 +815,15 @@ fun GymScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Paste one exercise per line using:\nName | Muscle Group | Sets | Min-Max | RestSec",
+                        "One exercise per line:\nName | Muscle Group | Sets | Min-Max | RestSec",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     OutlinedTextField(
                         value = raw,
                         onValueChange = { raw = it },
-                        placeholder = { Text("Pull-Ups | Back | 4 | 8-12 | 90\nLateral Raises | Shoulders | 3 | 12-15 | 60") },
-                        minLines = 5,
+                        placeholder = { Text("Pull-Ups | Back | 4 | 8-12 | 90") },
+                        minLines = 4,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -887,10 +832,13 @@ fun GymScreen(
                 TextButton(onClick = { showImportDialog = false }) { Text("Cancel") }
             },
             confirmButton = {
-                Button(onClick = {
-                    fitnessViewModel.importExercisesFromText(currentPlan.cycleDay, raw)
-                    showImportDialog = false
-                }, enabled = raw.isNotBlank()) { Text("Save Exercises") }
+                Button(
+                    onClick = {
+                        fitnessViewModel.importExercisesFromText(currentPlan.cycleDay, raw)
+                        showImportDialog = false
+                    },
+                    enabled = raw.isNotBlank()
+                ) { Text("Save") }
             }
         )
     }
@@ -902,11 +850,11 @@ fun GymScreen(
             title = { Text("Edit Recovery Checklist") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Enter one recovery instruction per line.", style = MaterialTheme.typography.bodySmall)
+                    Text("One item per line.", style = MaterialTheme.typography.bodySmall)
                     OutlinedTextField(
                         value = checklistText,
                         onValueChange = { checklistText = it },
-                        minLines = 5,
+                        minLines = 4,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -939,18 +887,18 @@ fun GymScreen(
         var notes by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showFinishDialog = false },
-            title = { Text(if (currentPlan.isRestDay) "Complete Rest Day?" else "Confirm Workout Complete?") },
+            title = { Text(if (currentPlan.isRestDay) "Complete Rest Day?" else "Save Workout?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        if (currentPlan.isRestDay) "Logs your recovery day and advances your training cycle."
-                        else "Saves your session, updates personal records, marks Today's Gym Workout task Completed, and updates your Gym habit.",
+                        if (currentPlan.isRestDay) "Logs your recovery day and advances your cycle."
+                        else "Saves your session, updates Today's Gym task, and logs personal records.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     OutlinedTextField(
                         value = notes,
                         onValueChange = { notes = it },
-                        label = { Text("Session notes (optional)") },
+                        label = { Text("Notes (optional)") },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -961,8 +909,9 @@ fun GymScreen(
             confirmButton = {
                 Button(onClick = {
                     fitnessViewModel.finishWorkout(currentPlan, notes)
+                    workoutExpanded = false
                     showFinishDialog = false
-                }) { Text("Confirm & Save") }
+                }) { Text("Save") }
             }
         )
     }
@@ -1001,7 +950,7 @@ private fun ExerciseEditorDialog(
                     OutlinedTextField(value = minRepText, onValueChange = { minRepText = it.filter(Char::isDigit) }, label = { Text("Min") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
                     OutlinedTextField(value = maxRepText, onValueChange = { maxRepText = it.filter(Char::isDigit) }, label = { Text("Max") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
                 }
-                OutlinedTextField(value = restText, onValueChange = { restText = it.filter(Char::isDigit) }, label = { Text("Rest timer (seconds)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = restText, onValueChange = { restText = it.filter(Char::isDigit) }, label = { Text("Rest (seconds)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Note (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             }
         },
