@@ -353,14 +353,17 @@ class GeminiWorkoutProxyGenerator(
 
     private fun parseDraft(raw: String): WorkoutPlanDraft? {
         val cleaned = stripFence(raw)
-        runCatching { draftAdapter.fromJson(cleaned) }.getOrNull()?.let { direct ->
-            if (direct.days.isNotEmpty()) return direct
-        }
-        val envelope = runCatching { envelopeAdapter.fromJson(cleaned) }.getOrNull() ?: return null
-        val nested = envelope.draftJson
-            ?: envelope.text
-            ?: envelope.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text
-            ?: return null
+        val directResult = runCatching { draftAdapter.fromJson(cleaned) }
+        val direct = directResult.getOrNull()
+        if (direct != null && direct.days.isNotEmpty()) return direct
+        val envelope = envelopeAdapter.fromJson(cleaned)
+        val nested = envelope?.draftJson
+            ?: envelope?.text
+            ?: envelope?.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text
+            ?: run {
+                directResult.exceptionOrNull()?.let { throw it }
+                return null
+            }
         return draftAdapter.fromJson(stripFence(nested))
     }
 

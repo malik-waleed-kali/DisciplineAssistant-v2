@@ -482,15 +482,18 @@ class GeminiProxyGenerator(
     internal fun parseDraftFromResponse(rawResponse: String): RoutineDraft? {
         val cleanedDirect = stripMarkdownFence(rawResponse)
         // First try direct RoutineDraft JSON
-        runCatching { draftAdapter.fromJson(cleanedDirect) }.getOrNull()?.let { direct ->
-            if (direct.tasks.isNotEmpty()) return direct
-        }
+        val directResult = runCatching { draftAdapter.fromJson(cleanedDirect) }
+        val direct = directResult.getOrNull()
+        if (direct != null && direct.tasks.isNotEmpty()) return direct
         // Then try envelope shape (`{ "draftJson": "..." }` or Gemini `candidates[0].content.parts[0].text`)
-        val envelope = runCatching { proxyEnvelopeAdapter.fromJson(cleanedDirect) }.getOrNull() ?: return null
-        val nestedJson = envelope.draftJson
-            ?: envelope.text
-            ?: envelope.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text
-            ?: return null
+        val envelope = proxyEnvelopeAdapter.fromJson(cleanedDirect)
+        val nestedJson = envelope?.draftJson
+            ?: envelope?.text
+            ?: envelope?.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text
+            ?: run {
+                directResult.exceptionOrNull()?.let { throw it }
+                return null
+            }
         return draftAdapter.fromJson(stripMarkdownFence(nestedJson))
     }
 
